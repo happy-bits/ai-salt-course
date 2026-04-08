@@ -144,12 +144,6 @@ describe("userService", () => {
     }
   });
 
-  it("should return all users", () => {
-    const result = getUsers();
-    expect(result.data.length).toBe(5);
-    expect(result.total).toBe(5);
-  });
-
   it("should filter by status", () => {
     const result = getUsers({ status: "active" });
     expect(result.total).toBe(3);

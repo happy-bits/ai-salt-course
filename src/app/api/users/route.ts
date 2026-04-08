@@ -6,8 +6,9 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
 
+    const statusParam = searchParams.get("status");
     const filters: UserFilters = {
-      status: searchParams.get("status") || undefined,
+      status: statusParam ? statusParam.charAt(0).toUpperCase() + statusParam.slice(1) : undefined,
       role: searchParams.get("role") || undefined,
       search: searchParams.get("search") || undefined,
       page: searchParams.has("page") ? parseInt(searchParams.get("page")!, 10) : 1,

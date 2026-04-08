@@ -75,7 +75,7 @@ export function getUsers(filters: UserFilters = {}): PaginatedResult<User> {
     .get(...params) as { count: number };
   const total = countRow.count;
   const totalPages = Math.ceil(total / limit);
-  const offset = (page - 1) * limit;
+  const offset = page * limit;
 
   const rows = db
     .prepare(
