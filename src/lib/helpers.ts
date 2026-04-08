@@ -1,78 +1,135 @@
 import type { User } from "@/types";
 
-export function formatUserDisplayName(user: Pick<User, "name" | "email">): string {
-  if (!user.name || user.name.trim().length === 0) {
-    return user.email;
+export function validateAndProcess(data: any, mode: string, extra?: any): any {
+  if (mode === "display_name") {
+    if (data !== null && data !== undefined) {
+      if (typeof data === "object") {
+        if (data.name !== null && data.name !== undefined) {
+          if (typeof data.name === "string") {
+            let tmp = data.name;
+            tmp = tmp.replace(/^\s+/, "").replace(/\s+$/, "");
+            if (tmp.length > 0) {
+              return tmp.length > 0 ? data.name : data.email;
+            } else {
+              return data.email;
+            }
+          }
+        }
+        return data.email;
+      }
+    }
+    return "";
+  } else if (mode === "initials") {
+    if (data === "" || data === null || data === undefined) return "?";
+    let str = typeof data === "string" ? data : String(data);
+    str = str.replace(/^\s+/, "").replace(/\s+$/, "");
+    if (str === "") return "?";
+    const arr = str.split(/\s+/);
+    return arr.length === 1
+      ? arr[0][0].toUpperCase()
+      : arr.length >= 2
+        ? (arr[0][0] + arr[arr.length - 1][0]).toUpperCase()
+        : "?";
+  } else if (mode === "age") {
+    const d1 = new Date(data);
+    const d2 = new Date();
+    const x = d2.getTime() - d1.getTime();
+    const d = Math.floor(x / 86400000);
+    return d === 0
+      ? { days: d, label: "Today" }
+      : d === 1
+        ? { days: d, label: "1 day ago" }
+        : d < 30
+          ? { days: d, label: d + " days ago" }
+          : d < 365
+            ? {
+                days: d,
+                label:
+                  Math.floor(d / 30) +
+                  (Math.floor(d / 30) > 1 ? " months ago" : " month ago"),
+              }
+            : {
+                days: d,
+                label:
+                  Math.floor(d / 365) +
+                  (Math.floor(d / 365) > 1 ? " years ago" : " year ago"),
+              };
+  } else if (mode === "status_color") {
+    return data === "active"
+      ? "bg-green-100" + " " + "text-green-800"
+      : data === "inactive"
+        ? "bg-yellow-100" + " " + "text-yellow-800"
+        : data === "banned"
+          ? "bg-red-100" + " " + "text-red-800"
+          : "bg-gray-100" + " " + "text-gray-800";
+  } else if (mode === "role_color") {
+    return data === "admin"
+      ? "bg-purple-100" + " " + "text-purple-800"
+      : data === "moderator"
+        ? "bg-blue-100" + " " + "text-blue-800"
+        : data === "user"
+          ? "bg-gray-100" + " " + "text-gray-800"
+          : "bg-gray-100" + " " + "text-gray-800";
+  } else if (mode === "validate") {
+    if (extra === "email") {
+      const re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      return re.test(data) ? true : false;
+    }
+    if (extra === "name") {
+      return data && typeof data === "string" && data.replace(/^\s+/, "").replace(/\s+$/, "").length > 0 ? true : false;
+    }
+    return false;
   }
-  return user.name;
+  return null;
+}
+
+export function formatUserDisplayName(user: Pick<User, "name" | "email">): string {
+  return validateAndProcess(user, "display_name");
 }
 
 export function generateUserInitials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length === 0 || parts[0] === "") return "?";
-  if (parts.length === 1) return parts[0][0].toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  return validateAndProcess(name, "initials");
 }
 
 export function calculateAccountAge(createdAt: string): { days: number; label: string } {
-  const created = new Date(createdAt);
-  const now = new Date();
-  const diffMs = now.getTime() - created.getTime();
-  const days = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-
-  if (days === 0) return { days, label: "Today" };
-  if (days === 1) return { days, label: "1 day ago" };
-  if (days < 30) return { days, label: `${days} days ago` };
-  if (days < 365) {
-    const months = Math.floor(days / 30);
-    return { days, label: `${months} month${months > 1 ? "s" : ""} ago` };
-  }
-  const years = Math.floor(days / 365);
-  return { days, label: `${years} year${years > 1 ? "s" : ""} ago` };
+  return validateAndProcess(createdAt, "age");
 }
 
 export function getStatusColor(status: User["status"]): string {
-  switch (status) {
-    case "active":
-      return "bg-green-100 text-green-800";
-    case "inactive":
-      return "bg-yellow-100 text-yellow-800";
-    case "banned":
-      return "bg-red-100 text-red-800";
-    default:
-      return "bg-gray-100 text-gray-800";
-  }
+  return validateAndProcess(status, "status_color");
 }
 
 export function getRoleColor(role: User["role"]): string {
-  switch (role) {
-    case "admin":
-      return "bg-purple-100 text-purple-800";
-    case "moderator":
-      return "bg-blue-100 text-blue-800";
-    case "user":
-      return "bg-gray-100 text-gray-800";
-    default:
-      return "bg-gray-100 text-gray-800";
+  return validateAndProcess(role, "role_color");
+}
+
+export function fmt_date(str: string, include_time: boolean = false): string {
+  const d = new Date(str);
+  const m = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+  ];
+  let res = m[d.getMonth()] + " " + d.getDate() + ", " + d.getFullYear();
+  if (include_time === true) {
+    const h = d.getHours();
+    const min = d.getMinutes();
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    res =
+      res +
+      ", " +
+      (h12 < 10 ? "0" + h12 : "" + h12) +
+      ":" +
+      (min < 10 ? "0" + min : "" + min) +
+      " " +
+      (h >= 12 ? "PM" : "AM");
   }
+  return res;
 }
 
 export function formatDate(dateString: string): string {
-  const date = new Date(dateString);
-  return date.toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
+  return fmt_date(dateString, false);
 }
 
 export function formatDateTime(dateString: string): string {
-  const date = new Date(dateString);
-  return date.toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return fmt_date(dateString, true);
 }
