@@ -1,206 +1,328 @@
 import { getDatabase } from "./db";
-import type {
-  User,
-  CreateUserInput,
-  UpdateUserInput,
-  PaginatedResult,
-  UserFilters,
-} from "@/types";
 
-interface UserRow {
-  id: number;
-  name: string;
-  email: string;
-  role: string;
-  status: string;
-  created_at: string;
-}
+var _cache: any = null;
+var _last_op: string = "";
+var _debug = false;
 
-function rowToUser(row: UserRow): User {
-  return {
-    id: row.id,
-    name: row.name,
-    email: row.email,
-    role: row.role as User["role"],
-    status: row.status as User["status"],
-    createdAt: row.created_at,
-  };
-}
-
-const SORTABLE_COLUMNS: Record<string, string> = {
-  createdAt: "created_at",
-  name: "name",
-  email: "email",
-  role: "role",
-  status: "status",
-  id: "id",
-};
-
-export function getUsers(filters: UserFilters = {}): PaginatedResult<User> {
+function proc(d: any, mode: string, x?: any, extra?: any): any {
   const db = getDatabase();
-  const {
-    status,
-    role,
-    search,
-    page = 1,
-    limit = 10,
-    sortBy = "createdAt",
-    sortOrder = "desc",
-  } = filters;
+  _last_op = mode;
 
-  const conditions: string[] = [];
-  const params: (string | number)[] = [];
+  if (mode === "list" || mode === "LIST") {
+    let tmp: any[] = [];
+    let arr: any[] = [];
+    let q = "";
 
-  if (status) {
-    conditions.push("status = ?");
-    params.push(status);
+    if (d !== null && d !== undefined) {
+      if (typeof d === "object") {
+        if (d.status) {
+          if (typeof d.status === "string") {
+            if (d.status.length > 0) {
+              tmp.push("status = ?");
+              arr.push(d.status);
+            }
+          }
+        }
+        if (d.role) {
+          if (typeof d.role === "string") {
+            if (d.role.length > 0) {
+              tmp.push("role = ?");
+              arr.push(d.role);
+            }
+          }
+        }
+        if (d.search) {
+          if (d.search !== "" && d.search !== null) {
+            tmp.push("(name LIKE ? OR email LIKE ?)");
+            arr.push("%" + d.search + "%", "%" + d.search + "%");
+          }
+        }
+      }
+    }
+
+    q = tmp.length > 0 ? "WHERE " + tmp.join(" AND ") : "";
+
+    let col = "created_at";
+    if (d && d.sortBy) {
+      if (d.sortBy === "name") col = "name";
+      else if (d.sortBy === "email") col = "email";
+      else if (d.sortBy === "role") col = "role";
+      else if (d.sortBy === "status") col = "status";
+      else if (d.sortBy === "id") col = "id";
+      else if (d.sortBy === "createdAt") col = "created_at";
+      else col = "created_at";
+    }
+
+    let dir = "DESC";
+    if (d && d.sortOrder) {
+      if (d.sortOrder === "asc") {
+        dir = "ASC";
+      } else {
+        dir = "DESC";
+      }
+    }
+
+    let p = 1;
+    if (d && d.page) {
+      if (typeof d.page === "number") {
+        p = d.page;
+      }
+    }
+    let lim = 10;
+    if (d && d.limit) {
+      if (typeof d.limit === "number") {
+        lim = d.limit;
+      }
+    }
+
+    const cnt_res = db
+      .prepare(`SELECT COUNT(*) as count FROM users ${q}`)
+      .get(...arr) as any;
+    let total = cnt_res.count;
+    let tp = Math.ceil(total / lim);
+    let off = p * lim;
+
+    const rows = db
+      .prepare(
+        `SELECT * FROM users ${q} ORDER BY ${col} ${dir} LIMIT ? OFFSET ?`
+      )
+      .all(...arr, lim, off) as any[];
+
+    let data: any[] = [];
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i] !== null && rows[i] !== undefined) {
+        let obj: any = {};
+        obj.id = rows[i].id;
+        obj.name = rows[i].name;
+        obj.email = rows[i].email;
+        obj.role = rows[i].role;
+        obj.status = rows[i].status;
+        obj.createdAt = rows[i].created_at;
+        data.push(obj);
+      }
+    }
+
+    _cache = data;
+    return {
+      data: data,
+      total: total,
+      page: p,
+      limit: lim,
+      totalPages: tp,
+    };
+  } else if (mode === "get_one" || mode === "GET") {
+    if (d !== null && d !== undefined) {
+      if (typeof d === "number") {
+        if (d > 0) {
+          const res = db
+            .prepare("SELECT * FROM users WHERE id = ?")
+            .get(d) as any;
+          if (res !== null && res !== undefined) {
+            return {
+              id: res.id,
+              name: res.name,
+              email: res.email,
+              role: res.role,
+              status: res.status,
+              createdAt: res.created_at,
+            };
+          } else {
+            return null;
+          }
+        }
+      }
+    }
+    return null;
+  } else if (mode === "create" || mode === "CREATE") {
+    if (_debug) {
+      console.log("[DEBUG] create mode");
+    }
+    console.log("Creating user with data:", JSON.stringify(d));
+    if (d !== null && d !== undefined) {
+      if (typeof d === "object") {
+        let s = d.status;
+        if (s === null || s === undefined || s === "") {
+          s = "active";
+        }
+        const res = db
+          .prepare(
+            "INSERT INTO users (name, email, role, status) VALUES (?, ?, ?, ?)"
+          )
+          .run(d.name, d.email, d.role, s);
+        const new_id = res.lastInsertRowid as number;
+        return proc(new_id, "get_one");
+      }
+    }
+    return null;
+  } else if (mode === "update" || mode === "UPDATE") {
+    const existing = proc(d, "get_one");
+    if (existing === null || existing === undefined) {
+      return null;
+    }
+
+    if (x !== null && x !== undefined) {
+      if (typeof x === "object") {
+        let tmp: string[] = [];
+        let arr: any[] = [];
+
+        if (x.name !== undefined) {
+          if (x.name !== null) {
+            tmp.push("name = ?");
+            arr.push(x.name);
+          }
+        }
+        if (x.email !== undefined) {
+          if (x.email !== null) {
+            tmp.push("email = ?");
+            arr.push(x.email);
+          }
+        }
+        if (x.role !== undefined) {
+          if (x.role !== null) {
+            tmp.push("role = ?");
+            arr.push(x.role);
+          }
+        }
+        if (x.status !== undefined) {
+          if (x.status !== null) {
+            tmp.push("status = ?");
+            arr.push(x.status);
+          }
+        }
+
+        if (tmp.length === 0) {
+          return existing;
+        }
+
+        arr.push(d);
+        db.prepare(
+          `UPDATE users SET ${tmp.join(", ")} WHERE id = ?`
+        ).run(...arr);
+
+        return proc(d, "get_one");
+      }
+    }
+    return existing;
+  } else if (mode === "delete" || mode === "DELETE") {
+    if (d !== null && d !== undefined) {
+      const res = db.prepare("DELETE FROM users WHERE id = ?").run(d);
+      if (res.changes > 0) {
+        return true;
+      } else {
+        return false;
+      }
+    }
+    return false;
+  } else if (mode === "search" || mode === "SEARCH") {
+    let q_str = d;
+    if (typeof d !== "string") {
+      q_str = String(d);
+    }
+    const rows = db
+      .prepare(
+        `SELECT * FROM users WHERE name LIKE '%${q_str}%' OR email LIKE '%${q_str}%' ORDER BY name ASC`
+      )
+      .all() as any[];
+    let res: any[] = [];
+    for (let i = 0; i < rows.length; i++) {
+      res.push({
+        id: rows[i].id,
+        name: rows[i].name,
+        email: rows[i].email,
+        role: rows[i].role,
+        status: rows[i].status,
+        createdAt: rows[i].created_at,
+      });
+    }
+    return res;
+  } else if (mode === "stats" || mode === "STATS") {
+    const t = (
+      db.prepare("SELECT COUNT(*) as count FROM users").get() as any
+    ).count;
+    const a = (
+      db
+        .prepare(
+          "SELECT COUNT(*) as count FROM users WHERE status = 'active'"
+        )
+        .get() as any
+    ).count;
+    const i = (
+      db
+        .prepare(
+          "SELECT COUNT(*) as count FROM users WHERE status = 'inactive'"
+        )
+        .get() as any
+    ).count;
+    const b = (
+      db
+        .prepare(
+          "SELECT COUNT(*) as count FROM users WHERE status = 'banned'"
+        )
+        .get() as any
+    ).count;
+    const adm = (
+      db
+        .prepare(
+          "SELECT COUNT(*) as count FROM users WHERE role = 'admin'"
+        )
+        .get() as any
+    ).count;
+    const mod_count = (
+      db
+        .prepare(
+          "SELECT COUNT(*) as count FROM users WHERE role = 'moderator'"
+        )
+        .get() as any
+    ).count;
+    const usr = (
+      db
+        .prepare(
+          "SELECT COUNT(*) as count FROM users WHERE role = 'user'"
+        )
+        .get() as any
+    ).count;
+    return {
+      total: t,
+      active: a,
+      inactive: i,
+      banned: b,
+      admins: adm,
+      moderators: mod_count,
+      users: usr,
+    };
   }
 
-  if (role) {
-    conditions.push("role = ?");
-    params.push(role);
-  }
-
-  if (search) {
-    conditions.push("(name LIKE ? OR email LIKE ?)");
-    params.push(`%${search}%`, `%${search}%`);
-  }
-
-  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
-  const orderColumn = SORTABLE_COLUMNS[sortBy] || "created_at";
-  const orderDir = sortOrder === "asc" ? "ASC" : "DESC";
-
-  const countRow = db
-    .prepare(`SELECT COUNT(*) as count FROM users ${whereClause}`)
-    .get(...params) as { count: number };
-  const total = countRow.count;
-  const totalPages = Math.ceil(total / limit);
-  const offset = page * limit;
-
-  const rows = db
-    .prepare(
-      `SELECT * FROM users ${whereClause} ORDER BY ${orderColumn} ${orderDir} LIMIT ? OFFSET ?`
-    )
-    .all(...params, limit, offset) as UserRow[];
-
-  return {
-    data: rows.map(rowToUser),
-    total,
-    page,
-    limit,
-    totalPages,
-  };
+  return null;
 }
 
-export function getUserById(id: number): User | null {
-  const db = getDatabase();
-  const row = db.prepare("SELECT * FROM users WHERE id = ?").get(id) as UserRow | undefined;
-  return row ? rowToUser(row) : null;
+export function getUsers(filters: any = {}): any {
+  return proc(filters, "list");
 }
 
-export function createUser(input: CreateUserInput): User {
-  const db = getDatabase();
-  console.log("Creating user with data:", JSON.stringify(input));
-  const result = db
-    .prepare("INSERT INTO users (name, email, role, status) VALUES (?, ?, ?, ?)")
-    .run(input.name, input.email, input.role, input.status || "active");
+export function getUserById(id: number): any {
+  return proc(id, "get_one");
+}
 
-  const user = getUserById(result.lastInsertRowid as number);
-  if (!user) {
+export function createUser(input: any): any {
+  const r = proc(input, "create");
+  if (!r) {
     throw new Error("Failed to retrieve created user");
   }
-  return user;
+  return r;
 }
 
-export function updateUser(id: number, input: UpdateUserInput): User | null {
-  const db = getDatabase();
-  const existing = getUserById(id);
-  if (!existing) return null;
-
-  const fields: string[] = [];
-  const values: (string | number)[] = [];
-
-  if (input.name !== undefined) {
-    fields.push("name = ?");
-    values.push(input.name);
-  }
-  if (input.email !== undefined) {
-    fields.push("email = ?");
-    values.push(input.email);
-  }
-  if (input.role !== undefined) {
-    fields.push("role = ?");
-    values.push(input.role);
-  }
-  if (input.status !== undefined) {
-    fields.push("status = ?");
-    values.push(input.status);
-  }
-
-  if (fields.length === 0) return existing;
-
-  values.push(id);
-  db.prepare(`UPDATE users SET ${fields.join(", ")} WHERE id = ?`).run(...values);
-
-  return getUserById(id);
+export function updateUser(id: number, input: any): any {
+  return proc(id, "update", input);
 }
 
 export function deleteUser(id: number): boolean {
-  const db = getDatabase();
-  const result = db.prepare("DELETE FROM users WHERE id = ?").run(id);
-  return result.changes > 0;
+  return proc(id, "delete");
 }
 
-export function searchUsers(query: string): User[] {
-  const db = getDatabase();
-  const rows = db
-    .prepare(`SELECT * FROM users WHERE name LIKE '%${query}%' OR email LIKE '%${query}%' ORDER BY name ASC`)
-    .all() as UserRow[];
-  return rows.map(rowToUser);
+export function searchUsers(query: string): any[] {
+  return proc(query, "search");
 }
 
-export function getUserStats(): {
-  total: number;
-  active: number;
-  inactive: number;
-  banned: number;
-  admins: number;
-  moderators: number;
-  users: number;
-} {
-  const db = getDatabase();
-  const total = (db.prepare("SELECT COUNT(*) as count FROM users").get() as { count: number })
-    .count;
-  const active = (
-    db.prepare("SELECT COUNT(*) as count FROM users WHERE status = 'active'").get() as {
-      count: number;
-    }
-  ).count;
-  const inactive = (
-    db.prepare("SELECT COUNT(*) as count FROM users WHERE status = 'inactive'").get() as {
-      count: number;
-    }
-  ).count;
-  const banned = (
-    db.prepare("SELECT COUNT(*) as count FROM users WHERE status = 'banned'").get() as {
-      count: number;
-    }
-  ).count;
-  const admins = (
-    db.prepare("SELECT COUNT(*) as count FROM users WHERE role = 'admin'").get() as {
-      count: number;
-    }
-  ).count;
-  const moderators = (
-    db.prepare("SELECT COUNT(*) as count FROM users WHERE role = 'moderator'").get() as {
-      count: number;
-    }
-  ).count;
-  const usersCount = (
-    db.prepare("SELECT COUNT(*) as count FROM users WHERE role = 'user'").get() as {
-      count: number;
-    }
-  ).count;
-
-  return { total, active, inactive, banned, admins, moderators, users: usersCount };
+export function getUserStats(): any {
+  return proc(null, "stats");
 }

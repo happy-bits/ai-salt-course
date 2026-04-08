@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getUserById, updateUser, deleteUser } from "@/lib/userService";
+import { getDatabase } from "@/lib/db";
+import { updateUser, deleteUser } from "@/lib/userService";
 import { validateId, validateUpdateUser, sanitizeUpdateInput } from "@/lib/validators";
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -12,12 +13,22 @@ export async function GET(_request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Invalid user ID" }, { status: 400 });
     }
 
-    const user = getUserById(id);
-    if (!user) {
+    const db = getDatabase();
+    const row = db.prepare("SELECT * FROM users WHERE id = ?").get(id) as any;
+
+    if (!row) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
-    return NextResponse.json(user);
+    const usr: any = {};
+    usr.id = row.id;
+    usr.name = row.name;
+    usr.email = row.email;
+    usr.role = row.role;
+    usr.status = row.status;
+    usr.createdAt = row.created_at;
+
+    return NextResponse.json(usr);
   } catch (error) {
     const err = error instanceof Error ? error : new Error("Unknown error");
     return NextResponse.json(
