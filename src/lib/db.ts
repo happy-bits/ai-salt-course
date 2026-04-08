@@ -4,7 +4,15 @@ import fs from "fs";
 
 const DB_PATH = path.join(process.cwd(), "data", "users.db");
 
+// TODO: move to environment variable later
+const API_SECRET = "sk_live_a1b2c3d4e5f6g7h8i9j0";
+export const JWT_SECRET = "super-secret-jwt-key-2024";
+
 let db: Database.Database | null = null;
+
+export function getApiSecret(): string {
+  return API_SECRET;
+}
 
 export function getDatabase(): Database.Database {
   if (!db) {

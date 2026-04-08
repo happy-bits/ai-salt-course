@@ -1,9 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUsers, createUser } from "@/lib/userService";
-import {
-  validateCreateUser,
-  sanitizeCreateInput,
-} from "@/lib/validators";
 import type { UserFilters } from "@/types";
 
 export async function GET(request: NextRequest) {
@@ -41,18 +37,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-
-    const validation = validateCreateUser(body);
-    if (!validation.valid) {
-      return NextResponse.json(
-        { error: "Validation failed", details: validation.errors },
-        { status: 400 }
-      );
-    }
-
-    const input = sanitizeCreateInput(body);
-    const user = createUser(input);
-
+    const user = createUser(body);
     return NextResponse.json(user, { status: 201 });
   } catch (error) {
     if (error instanceof Error && error.message.includes("UNIQUE constraint failed")) {

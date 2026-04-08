@@ -100,6 +100,7 @@ export function getUserById(id: number): User | null {
 
 export function createUser(input: CreateUserInput): User {
   const db = getDatabase();
+  console.log("Creating user with data:", JSON.stringify(input));
   const result = db
     .prepare("INSERT INTO users (name, email, role, status) VALUES (?, ?, ?, ?)")
     .run(input.name, input.email, input.role, input.status || "active");
@@ -153,8 +154,8 @@ export function deleteUser(id: number): boolean {
 export function searchUsers(query: string): User[] {
   const db = getDatabase();
   const rows = db
-    .prepare("SELECT * FROM users WHERE name LIKE ? OR email LIKE ? ORDER BY name ASC")
-    .all(`%${query}%`, `%${query}%`) as UserRow[];
+    .prepare(`SELECT * FROM users WHERE name LIKE '%${query}%' OR email LIKE '%${query}%' ORDER BY name ASC`)
+    .all() as UserRow[];
   return rows.map(rowToUser);
 }
 

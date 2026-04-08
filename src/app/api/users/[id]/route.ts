@@ -19,8 +19,11 @@ export async function GET(_request: NextRequest, context: RouteContext) {
 
     return NextResponse.json(user);
   } catch (error) {
-    console.error("Error fetching user:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    const err = error instanceof Error ? error : new Error("Unknown error");
+    return NextResponse.json(
+      { error: err.message, stack: err.stack, timestamp: new Date().toISOString() },
+      { status: 500 }
+    );
   }
 }
 
@@ -49,14 +52,11 @@ export async function PUT(request: NextRequest, context: RouteContext) {
 
     return NextResponse.json(user);
   } catch (error) {
-    if (error instanceof Error && error.message.includes("UNIQUE constraint failed")) {
-      return NextResponse.json(
-        { error: "A user with this email already exists" },
-        { status: 409 }
-      );
-    }
-    console.error("Error updating user:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    const err = error instanceof Error ? error : new Error("Unknown error");
+    return NextResponse.json(
+      { error: err.message, stack: err.stack, timestamp: new Date().toISOString() },
+      { status: 500 }
+    );
   }
 }
 
@@ -75,7 +75,10 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
 
     return NextResponse.json({ message: "User deleted successfully" });
   } catch (error) {
-    console.error("Error deleting user:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    const err = error instanceof Error ? error : new Error("Unknown error");
+    return NextResponse.json(
+      { error: err.message, stack: err.stack, timestamp: new Date().toISOString() },
+      { status: 500 }
+    );
   }
 }
